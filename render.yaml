@@ -22,3 +22,5 @@ services:
         sync: false   # you paste the real value in the Render dashboard, not here
       - key: ADMIN_CHAT_ID
         sync: false   # you paste the real value in the Render dashboard, not here
+      - key: ANTHROPIC_API_KEY
+        sync: false   # you paste the real value in the Render dashboard, not here (console.anthropic.com -> Settings -> API Keys)

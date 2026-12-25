@@ -45,12 +45,18 @@ from telegram.ext import (
     filters,
 )
 
+import ai_assistant
 import faq_data
 
 load_dotenv()
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID")  # optional but recommended
+
+# Short per-chat memory so the AI can follow up on the same conversation.
+# In-memory only: resets if the service restarts, which is fine for an FAQ
+# bot (no long-term personal data is kept).
+_CHAT_HISTORY: dict[int, list[dict]] = {}
 
 logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(message)s",
@@ -131,15 +137,33 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text or ""
-    key = match_keyword(text)
-    logger.info("Client asked: %s | matched: %s", text, key)
+    chat_id = update.effective_chat.id
+    logger.info("Client asked: %s", text)
 
-    if key:
-        await update.message.reply_text(faq_data.ANSWERS[key], parse_mode=ParseMode.MARKDOWN)
-        if key == "human":
-            await notify_admin(context, update, text)
-    else:
-        await update.message.reply_text(faq_data.DEFAULT_FALLBACK)
+    history = _CHAT_HISTORY.get(chat_id, [])
+    try:
+        result = await ai_assistant.ask_ai(text, history)
+    except Exception:
+        logger.exception("AI request failed; falling back to keyword match.")
+        key = match_keyword(text)
+        if key:
+            result = {"reply": faq_data.ANSWERS[key], "escalate": key == "human", "raw": None}
+        else:
+            result = {"reply": faq_data.DEFAULT_FALLBACK, "escalate": True, "raw": None}
+
+    await update.message.reply_text(result["reply"])
+
+    # Keep the exchange in this chat's short-term memory so follow-up
+    # questions have context. Store the raw model output (when we have one)
+    # so the assistant's own reply format stays consistent turn to turn.
+    assistant_turn = result.get("raw") or result["reply"]
+    history = history + [
+        {"role": "user", "content": text},
+        {"role": "assistant", "content": assistant_turn},
+    ]
+    _CHAT_HISTORY[chat_id] = history[-ai_assistant.MAX_HISTORY_MESSAGES:]
+
+    if result["escalate"]:
         await notify_admin(context, update, text)
 
     await update.message.reply_text("Anything else?", reply_markup=build_menu_keyboard())
