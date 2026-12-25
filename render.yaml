@@ -16,6 +16,8 @@ services:
     startCommand: "python bot.py"
     healthCheckPath: /
     envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7   # python-telegram-bot isn't yet compatible with 3.14's asyncio changes
       - key: TELEGRAM_BOT_TOKEN
         sync: false   # you paste the real value in the Render dashboard, not here
       - key: ADMIN_CHAT_ID
