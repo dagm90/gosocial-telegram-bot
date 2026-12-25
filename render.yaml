@@ -1,0 +1,16 @@
+# Render Blueprint — lets Render auto-configure this as a 24/7 background
+# worker when you connect this repo and click "Apply" on a Blueprint.
+# (If you'd rather click through manually, that works too — see README.md.)
+
+services:
+  - type: worker
+    name: gosocial-telegram-bot
+    runtime: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "python bot.py"
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false   # you paste the real value in the Render dashboard, not here
+      - key: ADMIN_CHAT_ID
+        sync: false   # you paste the real value in the Render dashboard, not here
