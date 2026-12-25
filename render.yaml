@@ -1,14 +1,20 @@
-# Render Blueprint — lets Render auto-configure this as a 24/7 background
-# worker when you connect this repo and click "Apply" on a Blueprint.
+# Render Blueprint — lets Render auto-configure this as a 24/7 service
+# when you connect this repo and click "Apply" on a Blueprint.
 # (If you'd rather click through manually, that works too — see README.md.)
+#
+# type: web (not "worker") because Render's free tier only runs Web
+# Services. bot.py starts a tiny health-check HTTP server on $PORT
+# alongside the real Telegram long-polling loop, so this satisfies
+# Render's requirement while the bot behaves exactly the same to clients.
 
 services:
-  - type: worker
+  - type: web
     name: gosocial-telegram-bot
     runtime: python
     plan: free
     buildCommand: "pip install -r requirements.txt"
     startCommand: "python bot.py"
+    healthCheckPath: /
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false   # you paste the real value in the Render dashboard, not here

@@ -29,7 +29,9 @@ this file for normal content updates.
 
 import logging
 import os
+import threading
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from dotenv import load_dotenv
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -143,11 +145,35 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("Anything else?", reply_markup=build_menu_keyboard())
 
 
+class _HealthCheckHandler(BaseHTTPRequestHandler):
+    """Minimal HTTP handler so this can run as a Render free-tier Web
+    Service (which requires something listening on $PORT), while the
+    actual bot logic below still runs as normal Telegram long-polling."""
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"GoSocial Telegram bot is running.")
+
+    def log_message(self, format, *args):
+        pass  # keep bot.log focused on client conversations, not HTTP pings
+
+
+def _start_health_check_server() -> None:
+    port = int(os.getenv("PORT", "10000"))
+    server = HTTPServer(("0.0.0.0", port), _HealthCheckHandler)
+    logger.info("Health-check server listening on port %s", port)
+    server.serve_forever()
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit(
             "TELEGRAM_BOT_TOKEN is not set. Copy .env.example to .env and fill it in."
         )
+
+    threading.Thread(target=_start_health_check_server, daemon=True).start()
 
     app = Application.builder().token(TOKEN).build()
 
